@@ -1,0 +1,12 @@
+certifi                  # SSL certificates for secure requests
+matplotlib               # Plotting and visualization
+numpy                    # Numerical computing
+opencv-python            # Computer vision tasks
+pandas                   # Data analysis and manipulation
+requests                 # HTTP requests handling
+scipy                    # Scientific computing
+seaborn                  # Statistical data visualization
+torch                    # Deep learning framework
+torchvision              # Vision utilities for PyTorch
+ultralytics              # YOLO-based object detection
+RPi.GPIO                 # GPIO control for Raspberry Pi
