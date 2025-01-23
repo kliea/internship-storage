@@ -1,2 +1,2 @@
-arduino = serial.Serial(arduino_port, baud_rate, timeout=1)
-time.sleep(2)  # Wait for Arduino to initialize
+if __name__ == "__main__":
+    main()
