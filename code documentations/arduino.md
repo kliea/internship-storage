@@ -40,8 +40,8 @@ This program allows you to control two servo motors and a pump using commands se
 
 ## **Pin Connections**
 
-- **Servo 1**: Connect to pin `9` on the Arduino.
-- **Servo 2**: Connect to pin `10` on the Arduino.
+- **Servo 1**: Connect to pin `8` on the Arduino.
+- **Servo 2**: Connect to pin `9` on the Arduino.
 - **Pump**: Connect the control pin to pin `7` on the Arduino.
 
 ---
@@ -52,7 +52,7 @@ This program allows you to control two servo motors and a pump using commands se
 
 The `setup` function initializes the components:
 
-- Attach Servo 1 to pin `9` and Servo 2 to pin `10`.
+- Attach Servo 1 to pin `8` and Servo 2 to pin `9`.
 - Configure the pump control pin (`7`) as an output.
 - Start the serial communication at `9600` baud rate for sending and receiving data.
 
@@ -96,8 +96,8 @@ Servo servo2; // Object to control Servo 2
 int pumpPin = 7; // Pin controlling the pump
 
 void setup() {
-  servo1.attach(9); // Attach Servo 1 to pin 9
-  servo2.attach(10); // Attach Servo 2 to pin 10
+  servo1.attach(8); // Attach Servo 1 to pin 8
+  servo2.attach(9); // Attach Servo 2 to pin 9
   pinMode(pumpPin, OUTPUT); // Set the pump pin as an output
   Serial.begin(9600); // Start serial communication
 }
