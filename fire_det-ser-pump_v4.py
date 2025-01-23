@@ -45,86 +45,86 @@ def send_parameters(arduino, tilt_angle, pan_angle, pump_state):
 
 class AngleCalculator:
     def __init__(self, calibration_file='camera_calibration.npz', servo_calibration='servo_calibration.npz'):
-        # Define servo limits as class constants
-        self.TILT_MIN, self.TILT_MAX = 70, 125
-        self.PAN_MIN, self.PAN_MAX = 45, 135
-        # Load camera calibration
-        try:
-            with np.load(calibration_file) as calib_data:
-                self.camera_matrix = calib_data['camera_matrix']
-                self.dist_coeffs = calib_data['dist_coeffs']
-                self.homography = calib_data.get('homography_matrix', None)
+#         # Define servo limits as class constants
+#         self.TILT_MIN, self.TILT_MAX = 70, 125
+#         self.PAN_MIN, self.PAN_MAX = 45, 135
+#         # Load camera calibration
+#         try:
+#             with np.load(calibration_file) as calib_data:
+#                 self.camera_matrix = calib_data['camera_matrix']
+#                 self.dist_coeffs = calib_data['dist_coeffs']
+#                 self.homography = calib_data.get('homography_matrix', None)
                 
-                if self.homography is None:
-                    print("Warning: No homography matrix found in calibration file")
-                    self.homography = np.eye(3)
-        except Exception as e:
-            print(f"Error loading camera calibration: {e}")
-            self.camera_matrix = np.eye(3)
-            self.dist_coeffs = np.zeros(5)
-            self.homography = np.eye(3)
+#                 if self.homography is None:
+#                     print("Warning: No homography matrix found in calibration file")
+#                     self.homography = np.eye(3)
+#         except Exception as e:
+#             print(f"Error loading camera calibration: {e}")
+#             self.camera_matrix = np.eye(3)
+#             self.dist_coeffs = np.zeros(5)
+#             self.homography = np.eye(3)
 
-        # Load servo calibration
-        try:
-            with np.load(servo_calibration) as servo_data:
-                self.grid_positions = servo_data['grid_positions']
-                self.grid_angles = servo_data['grid_angles']
-        except Exception as e:
-            print(f"Error loading servo calibration: {e}")
-            # Default to linear mapping if calibration fails
-            self.grid_positions = None
-            self.grid_angles = None
+#         # Load servo calibration
+#         try:
+#             with np.load(servo_calibration) as servo_data:
+#                 self.grid_positions = servo_data['grid_positions']
+#                 self.grid_angles = servo_data['grid_angles']
+#         except Exception as e:
+#             print(f"Error loading servo calibration: {e}")
+#             # Default to linear mapping if calibration fails
+#             self.grid_positions = None
+#             self.grid_angles = None
 
-    def interpolate_angles(self, x_norm, y_norm):
-        """Interpolate servo angles based on normalized position (0-1)"""
-        if self.grid_positions is None or self.grid_angles is None:
-            # Fallback to simple linear mapping
-            servo1 = 70 + x_norm * 55  # Map 0-1 to 70-125 degrees (tilt)
-            servo2 = 45 + y_norm * 90   # Map 0-1 to 45-135 degrees (pan)
-            return servo1, servo2
+#     def interpolate_angles(self, x_norm, y_norm):
+#         """Interpolate servo angles based on normalized position (0-1)"""
+#         if self.grid_positions is None or self.grid_angles is None:
+#             # Fallback to simple linear mapping
+#             servo1 = 70 + x_norm * 55  # Map 0-1 to 70-125 degrees (tilt)
+#             servo2 = 45 + y_norm * 90   # Map 0-1 to 45-135 degrees (pan)
+#             return servo1, servo2
 
-        # Find four nearest grid points
-        x_indices = np.searchsorted(np.sort(np.unique(self.grid_positions[:, 0])), x_norm)
-        y_indices = np.searchsorted(np.sort(np.unique(self.grid_positions[:, 1])), y_norm)
+#         # Find four nearest grid points
+#         x_indices = np.searchsorted(np.sort(np.unique(self.grid_positions[:, 0])), x_norm)
+#         y_indices = np.searchsorted(np.sort(np.unique(self.grid_positions[:, 1])), y_norm)
         
-        # Perform bilinear interpolation
-        weights = []
-        total_weight = 0
-        interpolated_angles = np.zeros(2)
+#         # Perform bilinear interpolation
+#         weights = []
+#         total_weight = 0
+#         interpolated_angles = np.zeros(2)
 
-        for point, angle in zip(self.grid_positions, self.grid_angles):
-            distance = np.sqrt((point[0] - x_norm)**2 + (point[1] - y_norm)**2)
-            if distance < 0.001: 
-                return tuple(angle)
-            weight = 1 / (distance + 0.0001)
-            weights.append(weight)
-            interpolated_angles += angle * weight
-            total_weight += weight
+#         for point, angle in zip(self.grid_positions, self.grid_angles):
+#             distance = np.sqrt((point[0] - x_norm)**2 + (point[1] - y_norm)**2)
+#             if distance < 0.001: 
+#                 return tuple(angle)
+#             weight = 1 / (distance + 0.0001)
+#             weights.append(weight)
+#             interpolated_angles += angle * weight
+#             total_weight += weight
 
-        return tuple(interpolated_angles / total_weight)
+#         return tuple(interpolated_angles / total_weight)
 
-    def calculate_angles(self, x_pixel, y_pixel, frame_width, frame_height):
-        """Calculate tilt and pan angles for detected fire"""
-        try:
-            # Normalize pixel coordinates to 0-1 range
-            x_norm = x_pixel / frame_width
-            y_norm = y_pixel / frame_height
+#     def calculate_angles(self, x_pixel, y_pixel, frame_width, frame_height):
+#         """Calculate tilt and pan angles for detected fire"""
+#         try:
+#             # Normalize pixel coordinates to 0-1 range
+#             x_norm = x_pixel / frame_width
+#             y_norm = y_pixel / frame_height
             
-            # Get interpolated angles (tilt, pan)
-            tilt_angle, pan_angle = self.interpolate_angles(x_norm, y_norm)
+#             # Get interpolated angles (tilt, pan)
+#             tilt_angle, pan_angle = self.interpolate_angles(x_norm, y_norm)
             
-            # Ensure angles stay within valid ranges (corrected min values)
-            tilt_angle = min(self.TILT_MAX, max(self.TILT_MIN, tilt_angle))
-            pan_angle = min(self.PAN_MAX, max(self.PAN_MIN, pan_angle)) 
+#             # Ensure angles stay within valid ranges (corrected min values)
+#             tilt_angle = min(self.TILT_MAX, max(self.TILT_MIN, tilt_angle))
+#             pan_angle = min(self.PAN_MAX, max(self.PAN_MIN, pan_angle)) 
             
-            print(f"Normalized position: ({x_norm:.2f}, {y_norm:.2f})")
-            print(f"Interpolated angles - Tilt: {tilt_angle:.1f}°, Pan: {pan_angle:.1f}°")
+#             print(f"Normalized position: ({x_norm:.2f}, {y_norm:.2f})")
+#             print(f"Interpolated angles - Tilt: {tilt_angle:.1f}°, Pan: {pan_angle:.1f}°")
             
-            return tilt_angle, pan_angle
+#             return tilt_angle, pan_angle
 
-        except Exception as e:
-            print(f"Error in angle calculation: {e}")
-            return None, None
+#         except Exception as e:
+#             print(f"Error in angle calculation: {e}")
+#             return None, None
 
 class PumpController:
     def __init__(self):
@@ -224,7 +224,34 @@ def detect_fires(frame, model, processing_state):
 def main():
     # Initialize components
     model = initialize_model()
-    cap = setup_camera()
+    cap = setup_camera()        
+    # try:
+        #     with np.load(calibration_file) as calib_data:
+        #         self.camera_matrix = calib_data['camera_matrix']
+        #         self.dist_coeffs = calib_data['dist_coeffs']
+        #         self.homography = calib_data.get('homography_matrix', None)
+                
+        #         if self.homography is None:
+        #             print("Warning: No homography matrix found in calibration file")
+        #             # Create identity homography if none exists
+        #             self.homography = np.eye(3, dtype=np.float32)
+        # except Exception as e:
+        #     print(f"Error loading calibration file: {e}")
+        #     # Set default values
+        #     self.camera_matrix = np.eye(3)
+        #     self.dist_coeffs = np.zeros(5)
+        #     self.homography = np.eye(3)
+            
+        # # Adjust the maximum tilt angle and constraints for the angles
+        # self.min_tilt = 45   # Minimum tilt angle for refined range
+        # self.max_tilt = 130  # Adjusted maximum tilt for refined range
+        # self.min_pan = 70  # Minimum pan angle
+        # self.max_pan = 135  # Maximum pan angle
+        # self.camera_height = 2000  # mm (height of camera from floor)
+        # self.marker_forward_offset = 500  # 500mm (0.5m) forward offset
+        # self.camera_position = (0.2, 0.2)  # Camera at ID 3 position
+        # self.nozzle_position = (1.0, 1.5)  # ID 6 position (center)
+        # self.nozzle_height = 2000  # mm (height of nozzle from
     angle_calculator = AngleCalculator()
     arduino = initialize_arduino()
     pump_controller = PumpController()

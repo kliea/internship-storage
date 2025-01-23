@@ -12,38 +12,40 @@ baud_rate = 9600
 
 # Initialize serial connection with error handling
 def initialize_arduino():
-    try:
-        arduino = serial.Serial(arduino_port, baud_rate, timeout=1)
-        print(f"Connected to {arduino_port} at {baud_rate} baud.")
-        time.sleep(2)  # Wait for Arduino to initialize
-        if not arduino.is_open:
-            print(f"Failed to open port {arduino_port}")
-            exit(1)
-        return arduino
-    except Exception as e:
-        print(f"Error initializing serial connection: {e}")
-        exit(1)
+    # try:
+    #     arduino = serial.Serial(arduino_port, baud_rate, timeout=1)
+    #     print(f"Connected to {arduino_port} at {baud_rate} baud.")
+    #     time.sleep(2)  # Wait for Arduino to initialize
+    #     if not arduino.is_open:
+    #         print(f"Failed to open port {arduino_port}")
+    #         exit(1)
+    #     return arduino
+    # except Exception as e:
+    #     print(f"Error initializing serial connection: {e}")
+    #     exit(1)
+    pass
 
 def send_parameters(arduino, servo1, servo2, pump_state):
-    """
-    Sends the servo angles and pump state to the Arduino as a single command.
-    """
-    if 0 <= servo1 <= 180 and 0 <= servo2 <= 180 and pump_state in [0, 1]:
-        command = f"{servo1},{servo2},{pump_state}\n"
-        print(f"Sending parameters: {command.strip()}")
-        arduino.write(command.encode())
-        time.sleep(0.2)
-        while arduino.in_waiting > 0:
-            response = arduino.readline().decode().strip()
-            print(f"Arduino response: {response}")
-            if response == "OK":
-                print(f"Parameters accepted: Servo1={servo1}, Servo2={servo2}, Pump={'on' if pump_state == 1 else 'off'}.")
-            elif response == "ERR":
-                print("Arduino received invalid parameters.")
-            else:
-                print(f"Unexpected response: {response}")
-    else:
-        print("Invalid parameters. Servo angles must be between 0-180, and pump state must be 0 or 1.")
+    pass
+    # """
+    # Sends the servo angles and pump state to the Arduino as a single command.
+    # """
+    # if 0 <= servo1 <= 180 and 0 <= servo2 <= 180 and pump_state in [0, 1]:
+    #     command = f"{servo1},{servo2},{pump_state}\n"
+    #     print(f"Sending parameters: {command.strip()}")
+    #     arduino.write(command.encode())
+    #     time.sleep(0.2)
+    #     while arduino.in_waiting > 0:
+    #         response = arduino.readline().decode().strip()
+    #         print(f"Arduino response: {response}")
+    #         if response == "OK":
+    #             print(f"Parameters accepted: Servo1={servo1}, Servo2={servo2}, Pump={'on' if pump_state == 1 else 'off'}.")
+    #         elif response == "ERR":
+    #             print("Arduino received invalid parameters.")
+    #         else:
+    #             print(f"Unexpected response: {response}")
+    # else:
+    #     print("Invalid parameters. Servo angles must be between 0-180, and pump state must be 0 or 1.")
 
 class FireTracker:
     def __init__(self):
@@ -73,75 +75,58 @@ class FireTracker:
 
 class AngleCalculator:
     def __init__(self, calibration_file='camera_calibration.npz'):
+        self.horizontal_fov = 62.2
+        self.vertical_fov = 48.8
         # Load calibration data from .npz file
-        try:
-            with np.load(calibration_file) as calib_data:
-                self.camera_matrix = calib_data['camera_matrix']
-                self.dist_coeffs = calib_data['dist_coeffs']
-                self.homography = calib_data.get('homography_matrix', None)
+        # try:
+        #     with np.load(calibration_file) as calib_data:
+        #         self.camera_matrix = calib_data['camera_matrix']
+        #         self.dist_coeffs = calib_data['dist_coeffs']
+        #         self.homography = calib_data.get('homography_matrix', None)
                 
-                if self.homography is None:
-                    print("Warning: No homography matrix found in calibration file")
-                    # Create identity homography if none exists
-                    self.homography = np.eye(3, dtype=np.float32)
-        except Exception as e:
-            print(f"Error loading calibration file: {e}")
-            # Set default values
-            self.camera_matrix = np.eye(3)
-            self.dist_coeffs = np.zeros(5)
-            self.homography = np.eye(3)
+        #         if self.homography is None:
+        #             print("Warning: No homography matrix found in calibration file")
+        #             # Create identity homography if none exists
+        #             self.homography = np.eye(3, dtype=np.float32)
+        # except Exception as e:
+        #     print(f"Error loading calibration file: {e}")
+        #     # Set default values
+        #     self.camera_matrix = np.eye(3)
+        #     self.dist_coeffs = np.zeros(5)
+        #     self.homography = np.eye(3)
             
-        # Adjust the maximum tilt angle and constraints for the angles
-        self.min_tilt = 45   # Minimum tilt angle for refined range
-        self.max_tilt = 130  # Adjusted maximum tilt for refined range
-        self.min_pan = 70  # Minimum pan angle
-        self.max_pan = 135  # Maximum pan angle
-        self.camera_height = 2000  # mm (height of camera from floor)
-        self.marker_forward_offset = 500  # 500mm (0.5m) forward offset
-        self.camera_position = (0.2, 0.2)  # Camera at ID 3 position
-        self.nozzle_position = (1.0, 1.5)  # ID 6 position (center)
-        self.nozzle_height = 2000  # mm (height of nozzle from floor)
+        # # Adjust the maximum tilt angle and constraints for the angles
+        # self.min_tilt = 45   # Minimum tilt angle for refined range
+        # self.max_tilt = 130  # Adjusted maximum tilt for refined range
+        # self.min_pan = 70  # Minimum pan angle
+        # self.max_pan = 135  # Maximum pan angle
+        # self.camera_height = 2000  # mm (height of camera from floor)
+        # self.marker_forward_offset = 500  # 500mm (0.5m) forward offset
+        # self.camera_position = (0.2, 0.2)  # Camera at ID 3 position
+        # self.nozzle_position = (1.0, 1.5)  # ID 6 position (center)
+        # self.nozzle_height = 2000  # mm (height of nozzle from floor)
 
     def calculate_angles(self, x_pixel, y_pixel, frame_width, frame_height):
-        """Calculate pan and tilt angles for detected fire relative to nozzle position"""
-        try:
-            # Get the point in original image coordinates
-            point = np.array([[[x_pixel, y_pixel]]], dtype=np.float32)
-            
-            # Transform to real-world coordinates (in meters)
-            real_world = cv2.perspectiveTransform(point, self.homography)
-            x_real, y_real = real_world[0][0]
-            
-            # Convert coordinates to millimeters and scale properly
-            x_real *= 1000  # Convert to mm
-            y_real *= 1000  # Convert to mm
-            
-            # Calculate relative position from nozzle (in mm)
-            dx = x_real - (self.nozzle_position[0] * 1000)  # Distance in X from nozzle
-            dy = y_real - (self.nozzle_position[1] * 1000)  # Distance in Y from nozzle
-            
-            # Calculate ground plane distance for tilt
-            ground_distance = np.sqrt(dx*dx + dy*dy)
-            
-            # Calculate pan angle (horizontal plane)
-            servo2 = np.degrees(np.arctan2(dy, dx))
-            servo2 = np.clip(servo2, self.min_pan, self.max_pan)  # Constrain to min/max pan
-            
-            # Calculate tilt angle (vertical plane)
-            servo1 = np.degrees(np.arctan2(self.nozzle_height, ground_distance))
-            servo1 = np.clip(servo1, self.min_tilt, self.max_tilt)  # Constrain tilt within range
-            
-            print(f"\nTarget coordinates (mm): ({x_real:.0f}, {y_real:.0f})")
-            print(f"Relative to nozzle: dx={dx:.0f}mm, dy={dy:.0f}mm")
-            print(f"Ground distance: {ground_distance:.0f}mm")
-            print(f"Pan angle (min={self.min_pan}° max={self.max_pan}°): {servo2:.1f}°")
-            print(f"Tilt angle (min={self.min_tilt}° max={self.max_tilt}°): {servo1:.1f}°")
-            
-            return servo2, servo1
-
-        except Exception as e:
-            print(f"Error in coordinate transformation: {e}")
+        if not (0 <= x_pixel < frame_width and 0 <= y_pixel < frame_height):
             return None, None
+
+        # Convert pixel coordinates to normalized values (-1 to 1)
+        x_norm = (x_pixel - frame_width / 2) / (frame_width / 2)
+        y_norm = (y_pixel - frame_height / 2) / (frame_height / 2)
+
+        # Calculate raw angles
+        raw_pan = x_norm * (self.horizontal_fov / 2)
+        raw_tilt = y_norm * (self.vertical_fov / 2)
+
+        # Map pan angle from [-31.1, 31.1] to [0, 180]
+        pan_angle = 90 - (raw_pan)
+        # Map tilt angle considering the downward mounting
+        tilt_angle = 90 + (raw_tilt)
+        # Clamp angles to valid servo range
+        pan_angle = min(180, max(0, pan_angle))
+        tilt_angle = min(180, max(0, tilt_angle))
+
+        return pan_angle, tilt_angle
 
 class PumpController:
     def __init__(self):
@@ -218,7 +203,7 @@ def initialize_model():
     return model
 
 def setup_camera():
-    cap = cv2.VideoCapture(2)
+    cap = cv2.VideoCapture(0)
     # Reduce frame rate
     cap.set(cv2.CAP_PROP_FPS, 15)
     return cap
@@ -257,7 +242,7 @@ def main():
         "last_detection_time": 0
     }
     
-    tilt_angle, pan_angle = 100, 85  # Initial position
+    tilt_angle, pan_angle = 90, 90  # Initial position
     
     try:
         while True:
@@ -272,7 +257,7 @@ def main():
             current_time = time.time()
 
             if fire_coords:
-                new_tilt, new_pan = angle_calculator.calculate_angles(
+                new_pan, new_tilt = angle_calculator.calculate_angles(
                     fire_coords[0], fire_coords[1], frame_width, frame_height
                 )
                 if new_tilt is not None and new_pan is not None:
@@ -284,7 +269,7 @@ def main():
                 pump_controller.update(False)
 
             # Send parameters to Arduino and handle response
-            if send_parameters(arduino, int(tilt_angle), int(pan_angle), pump_controller.get_state()):
+            if send_parameters(arduino, int(pan_angle), int(tilt_angle), pump_controller.get_state()):
                 status = "ON" if pump_controller.get_state() == 1 else "OFF"
                 print(f"Parameters sent - Tilt: {tilt_angle:.1f}°, Pan: {pan_angle:.1f}°, Pump: {status}")
             else:
@@ -292,6 +277,7 @@ def main():
                 time.sleep(0.1)
 
             # Display information on frame
+            print
             text = f"Tilt: {tilt_angle:.1f}, Pan: {pan_angle:.1f}, Pump: {'ON' if pump_controller.get_state() == 1 else 'OFF'}"
             cv2.putText(frame, text, (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
             cv2.putText(frame, f"Consecutive detections: {pump_controller.consecutive_detections}", 
@@ -307,7 +293,7 @@ def main():
         pump_controller.deactivate()
         cap.release()
         cv2.destroyAllWindows()
-        arduino.close()
+        # arduino.close()
 
 if __name__ == "__main__":
     main()

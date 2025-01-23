@@ -13,6 +13,7 @@ baud_rate = 9600
 
 # Initialize serial connection with error handling
 def initialize_arduino():
+    # pass
     try:
         arduino = serial.Serial(arduino_port, baud_rate, timeout=1)
         print(f"Connected to {arduino_port} at {baud_rate} baud.")
@@ -27,19 +28,25 @@ def initialize_arduino():
 
 def send_parameters(arduino, servo1, servo2, pump_state):
     """
-    Sends the servo angles and pump state to the Arduino.
-    Returns True if parameters were accepted, False otherwise.
+    Sends the servo angles and pump state to the Arduino as a single command.
     """
     if 0 <= servo1 <= 180 and 0 <= servo2 <= 180 and pump_state in [0, 1]:
         command = f"{servo1},{servo2},{pump_state}\n"
+        print(f"Sending parameters: {command.strip()}")
         arduino.write(command.encode())
-        time.sleep(0.1)
+        time.sleep(0.2)
         while arduino.in_waiting > 0:
             response = arduino.readline().decode().strip()
+            print(f"Arduino response: {response}")
             if response == "OK":
-                return True
-        return False
-    return False
+                print(f"Parameters accepted: Servo1={servo1}, Servo2={servo2}, Pump={'on' if pump_state == 1 else 'off'}.")
+            elif response == "ERR":
+                print("Arduino received invalid parameters.")
+            else:
+                print(f"Unexpected response: {response}")
+    else:
+        print("Invalid parameters. Servo angles must be between 0-180, and pump state must be 0 or 1.")
+    # pass
 
 class FireTracker:
     def __init__(self):
@@ -71,9 +78,32 @@ class AngleCalculator:
     def __init__(self):
         self.camera_width = 1920
         self.camera_height = 1080
-        self.horizontal_fov = 62.2
-        self.vertical_fov = 48.8
+        self.horizontal_fov = 82.0
+        self.vertical_fov = 58.0
 
+    # def calculate_angles(self, x_pixel, y_pixel, frame_width, frame_height):
+    #     if not (0 <= x_pixel < frame_width and 0 <= y_pixel < frame_height):
+    #         return None, None
+
+    #     # Convert pixel coordinates to normalized values (-1 to 1)
+    #     x_norm = (x_pixel - frame_width / 2) / (frame_width / 2)
+    #     y_norm = (y_pixel - frame_height / 2) / (frame_height / 2)
+
+    #     # Calculate raw angles
+    #     raw_pan = y_norm * (self.horizontal_fov / 2)
+    #     raw_tilt = x_norm * (self.vertical_fov / 2)
+
+    #     # Map pan angle from [-31.1, 31.1] to [0, 180]
+    #     pan_angle = 90 + (raw_pan * 90 / (self.horizontal_fov / 2))
+
+    #     # Map tilt angle considering the downward mounting
+    #     tilt_angle = 90 - (raw_tilt * 90 / (self.vertical_fov / 2))
+
+    #     # Clamp angles to valid servo range
+    #     pan_angle = min(180, max(0, pan_angle))
+    #     tilt_angle = min(180, max(0, tilt_angle))
+
+    #     return pan_angle, tilt_angle
     def calculate_angles(self, x_pixel, y_pixel, frame_width, frame_height):
         if not (0 <= x_pixel < frame_width and 0 <= y_pixel < frame_height):
             return None, None
@@ -83,55 +113,85 @@ class AngleCalculator:
         y_norm = (y_pixel - frame_height / 2) / (frame_height / 2)
 
         # Calculate raw angles
-        raw_pan = y_norm * (self.horizontal_fov / 2)
-        raw_tilt = x_norm * (self.vertical_fov / 2)
+        raw_pan = x_norm * (self.horizontal_fov / 2)
+        raw_tilt = y_norm * (self.vertical_fov / 2)
 
         # Map pan angle from [-31.1, 31.1] to [0, 180]
-        pan_angle = 90 + (raw_pan * 90 / (self.horizontal_fov / 2))
-
+        pan_angle = 90 - (raw_pan)
         # Map tilt angle considering the downward mounting
-        tilt_angle = 90 - (raw_tilt * 90 / (self.vertical_fov / 2))
-
+        tilt_angle = 90 + (raw_tilt)
         # Clamp angles to valid servo range
         pan_angle = min(180, max(0, pan_angle))
         tilt_angle = min(180, max(0, tilt_angle))
 
         return pan_angle, tilt_angle
-
 class PumpController:
     def __init__(self):
         self.state = 0
         self.last_toggle = 0
         self.last_activation_time = 0
-        self.servo_stable_start = 0
-        self.servo_stable_delay = 3  # 3 seconds delay for servo stabilization
-
-    def activate(self, current_time):
-        """Activate the pump after servo stabilization"""
-        if self.servo_stable_start == 0:
-            self.servo_stable_start = current_time
-            return
+        self.servo_movement_start = 0
+        self.servo_last_position = (90, 90)  # Initial servo position (pan, tilt)
+        self.consecutive_detections = 0
+        self.consecutive_non_detections = 0
+        self.min_detections = 1  # Require 3 consecutive detections
+        self.min_non_detections = 5  # Require 5 consecutive non-detections
+        self.last_state_change = time.time()
         
-        if current_time - self.servo_stable_start >= self.servo_stable_delay:
-            self.state = 1
-            self.last_activation_time = current_time
-            print("Fire detected - Pump active after servo stabilization")
-        else:
-            print(f"Waiting for servo stabilization: {self.servo_stable_delay - (current_time - self.servo_stable_start):.1f}s")
+    def should_activate(self, current_servos):
+        """Check if pump should activate based on servo stabilization and timing"""
+        current_time = time.time()
+        
+        # Prevent rapid state changes
+        if current_time - self.last_state_change < 2:
+            return self.state == 1
+            
+        # If servos have moved, reset the timer
+        if current_servos != self.servo_last_position:
+            self.servo_movement_start = current_time
+            self.servo_last_position = current_servos
+            return False
+            
+        # Wait 2 seconds after servos stop moving
+        return (current_time - self.servo_movement_start) >= 0
+
+    def activate(self):
+        """Activate the pump"""
+        self.state = 1
+        self.last_activation_time = time.time()
+        print("Fire detected - Pump active")
 
     def deactivate(self):
         """Deactivate the pump"""
         self.state = 0
-        self.servo_stable_start = 0
         print("No fire detected - Pump inactive")
 
+    def get_state(self):
+        """Return current pump state"""
+        return self.state
+
     def update(self, fire_detected):
-        """Update pump state based on fire detection"""
+        """Update pump state based on fire detection with consecutive checks"""
         current_time = time.time()
+        
         if fire_detected:
-            self.activate(current_time)
+            self.consecutive_detections += 1
+            self.consecutive_non_detections = 0
         else:
-            self.deactivate()
+            self.consecutive_detections = 0
+            self.consecutive_non_detections += 1
+            
+        # Activate pump only after multiple consecutive detections
+        if self.consecutive_detections >= self.min_detections and self.state == 0:
+            self.state = 1
+            self.last_state_change = current_time
+            print("Fire confirmed - Pump activated")
+            
+        # Deactivate pump only after multiple consecutive non-detections
+        elif self.consecutive_non_detections >= self.min_non_detections and self.state == 1:
+            self.state = 0
+            self.last_state_change = current_time
+            print("No fire confirmed - Pump deactivated")
 
 def initialize_model():
     # Load YOLOv8 model with optimization
@@ -141,7 +201,7 @@ def initialize_model():
     return model
 
 def setup_camera():
-    cap = cv2.VideoCapture(2)
+    cap = cv2.VideoCapture(4)
     # Lower resolution for Pi 3
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -193,7 +253,10 @@ def main():
     fire_tracker = FireTracker()
     arduino = initialize_arduino()
     pump_controller = PumpController()
-
+    new_width = 1920
+    new_height = 1080
+    # cap.set(cv2.CAP_PROP_FRAME_WIDTH, new_width)
+    # cap.set(cv2.CAP_PROP_FRAME_HEIGHT, new_height)
     processing_state = {
         "detecting": True,
         "last_detection_time": 0,
@@ -202,7 +265,7 @@ def main():
     }
     
     pan_angle, tilt_angle = 90, 90  # Start at center position
-    frame_delay = 5.0  # 5 second delay between frames for Raspberry Pi
+    frame_delay = 1.0  # 5 second delay between frames for Raspberry Pi
     frame_skip = 3     # Process every Nth frame
     frame_count = 0
     last_resource_check = time.time()
@@ -250,15 +313,18 @@ def main():
             pump_controller.update(fire_coords is not None)
 
             # Send parameters to Arduino
-            if send_parameters(arduino, int(tilt_angle), int(pan_angle), False):
-                status = "ON" if True else "OFF"
+            if send_parameters(arduino, int(pan_angle), int(tilt_angle), pump_controller.get_state()):
+                status = "ON" if pump_controller.get_state() == 1 else "OFF"
                 print(f"Parameters sent - Pan: {pan_angle:.1f}°, Tilt: {tilt_angle:.1f}°, Pump: {status}")
 
             # Display information on frame
-            text = f"Pan: {pan_angle:.1f}, Tilt: {tilt_angle:.1f}, Pump: {'ON' if True else 'OFF'}"
+            text = f"Pan: {pan_angle:.1f}, Tilt: {tilt_angle:.1f}, Pump: {'ON' if pump_controller.get_state() == 1 else 'OFF'}"
             cv2.putText(frame, text, (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
             cv2.imshow("Camera", frame)
-            
+            width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+            height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+           
+            # print(f"width {width} height:{height}")
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 
@@ -266,7 +332,7 @@ def main():
         pump_controller.deactivate()  # Ensure pump is off when exiting
         cap.release()
         cv2.destroyAllWindows()
-        arduino.close()
+        # arduino.close()
 
 if __name__ == "__main__":
     main()
